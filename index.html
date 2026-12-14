@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClearCut AI — 高精準純瀏覽器圖片去背工具</title>
+  <meta name="description" content="100% 在瀏覽器本機運行的高精準 AI 圖片去背工具，支援 ORMBG、BEN2、RMBG-1.4、WebGPU 加速、邊緣去色邊與手動修補筆刷。" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z" />
+            <path d="M5 3v4" />
+            <path d="M3 5h4" />
+            <path d="M19 17v4" />
+            <path d="M17 19h4" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">ClearCut AI</h1>
+          <p class="brand-subtitle">高精準純瀏覽器 AI 去背工作室</p>
+        </div>
+      </div>
+
+      <div class="topbar-meta">
+        <span class="privacy-badge" title="所有運算皆於您的瀏覽器本機執行，圖片不會上傳到任何伺服器">
+          <span class="status-dot" id="modelStatusDot"></span>
+          <span id="modelStatusText">本機運算・不傳伺服器</span>
+        </span>
+        <button type="button" class="btn btn-secondary btn-sm" id="topUploadBtn" hidden>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          新增圖片
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Area -->
+    <main class="main-content">
+      <!-- Empty / Upload View -->
+      <section class="upload-stage" id="uploadStage" aria-label="上傳圖片">
+        <div class="hero-copy">
+          <span class="hero-pill">RMBG-1.4 FP32 / MODNet / BEN2・自動 WebGPU 加速</span>
+          <h2>髮絲級 AI 精準去背，<br />圖片全程留在你的裝置</h2>
+          <p>
+            內建三款頂尖開源去背模型、自動去色邊（防白邊）與手動修補筆刷。100% 瀏覽器本機運算，完全免費、無浮水印、無張數限制。
+          </p>
+        </div>
+
+        <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="點擊或拖曳圖片至此處上傳">
+          <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp,image/bmp" multiple hidden />
+          <div class="dropzone-icon" aria-hidden="true">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="3" />
+              <circle cx="8.5" cy="8.5" r="1.5" />
+              <path d="M21 15l-5-5L5 21" />
+            </svg>
+          </div>
+          <div class="dropzone-text">
+            <strong>拖曳圖片到這裡，或點擊選擇檔案</strong>
+            <span>支援 PNG、JPG、WebP（可一次選取多張，或直接按 <kbd>Cmd/Ctrl + V</kbd> 貼上剪貼簿圖片）</span>
+          </div>
+          <div class="dropzone-actions">
+            <button type="button" class="btn btn-primary" id="browseBtn">選擇圖片</button>
+            <button type="button" class="btn btn-ghost" id="sampleBtn">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="5 3 19 12 5 21 5 3" />
+              </svg>
+              試用範例圖片
+            </button>
+          </div>
+        </div>
+
+        <div class="feature-strip">
+          <div class="feature-item">
+            <strong>三款高精準 AI 引擎</strong>
+            <span>RMBG FP32 / MODNet / BEN2</span>
+          </div>
+          <div class="feature-item">
+            <strong>裁剪與手動修補</strong>
+            <span>貼合主體、柔邊筆刷微調</span>
+          </div>
+          <div class="feature-item">
+            <strong>黑白線條圖轉換</strong>
+            <span>素描、漫畫線稿、去白底</span>
+          </div>
+          <div class="feature-item">
+            <strong>一鍵轉 SVG 向量圖</strong>
+            <span>彩色 / 線稿 / 剪影向量匯出</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Workspace / Editor View -->
+      <section class="workspace" id="workspace" hidden aria-label="去背編輯區">
+        <div class="editor-grid">
+          <!-- Left: Preview Canvas Stage -->
+          <div class="stage-panel">
+            <div class="stage-toolbar">
+              <div class="segmented-control" role="tablist" aria-label="檢視模式">
+                <button type="button" class="seg-btn active" id="modeCompareBtn" data-mode="compare" role="tab" aria-selected="true">前後對比</button>
+                <button type="button" class="seg-btn" id="modeResultBtn" data-mode="result" role="tab" aria-selected="false">去背結果</button>
+                <button type="button" class="seg-btn" id="modeOriginalBtn" data-mode="original" role="tab" aria-selected="false">原始圖片</button>
+                <button type="button" class="seg-btn seg-btn-brush" id="modeBrushBtn" data-mode="brush" role="tab" aria-selected="false">手動修補</button>
+                <button type="button" class="seg-btn" id="modeCropBtn" data-mode="crop" role="tab" aria-selected="false">裁剪</button>
+              </div>
+              <div class="stage-info" id="imageMetaInfo">—</div>
+            </div>
+
+            <!-- Manual Brush Sub-toolbar -->
+            <div class="brush-toolbar" id="brushToolbar" hidden>
+              <div class="brush-mode-group">
+                <button type="button" class="brush-tool-btn active restore" id="brushRestoreBtn" data-brush="restore">
+                  <span class="dot-indicator dot-restore"></span>
+                  保留主體
+                </button>
+                <button type="button" class="brush-tool-btn erase" id="brushEraseBtn" data-brush="erase">
+                  <span class="dot-indicator dot-erase"></span>
+                  擦除背景
+                </button>
+              </div>
+
+              <div class="brush-size-control">
+                <label for="brushSizeSlider">筆刷</label>
+                <input type="range" id="brushSizeSlider" min="8" max="120" value="32" step="2" />
+                <span id="brushSizeVal">32 px</span>
+              </div>
+
+              <div class="brush-actions">
+                <button type="button" class="btn btn-secondary btn-xs" id="undoBrushBtn" disabled title="復原上一筆 (Cmd/Ctrl+Z)">復原</button>
+                <button type="button" class="btn btn-secondary btn-xs" id="resetBrushBtn" disabled title="清除所有手繪修補，回到 AI 原結果">重設手繪</button>
+              </div>
+            </div>
+
+            <!-- Crop Sub-toolbar -->
+            <div class="crop-toolbar" id="cropToolbar" hidden>
+              <div class="crop-ratio-group" role="group" aria-label="裁剪比例">
+                <button type="button" class="ratio-btn active" data-ratio="free">自由</button>
+                <button type="button" class="ratio-btn" data-ratio="1:1">1:1</button>
+                <button type="button" class="ratio-btn" data-ratio="4:3">4:3</button>
+                <button type="button" class="ratio-btn" data-ratio="3:4">3:4</button>
+                <button type="button" class="ratio-btn" data-ratio="16:9">16:9</button>
+                <button type="button" class="ratio-btn" data-ratio="9:16">9:16</button>
+              </div>
+
+              <div class="crop-actions">
+                <button type="button" class="btn btn-ghost btn-xs" id="autoCropBtn" title="依據去背主體自動裁切多餘透明邊">貼合主體</button>
+                <button type="button" class="btn btn-secondary btn-xs" id="resetCropBtn" title="重設為完整原圖尺寸">重設</button>
+                <button type="button" class="btn btn-primary btn-xs" id="applyCropBtn">套用裁剪</button>
+              </div>
+            </div>
+
+            <div class="preview-frame" id="previewFrame">
+              <div class="compare-stage checkerboard" id="compareStage">
+                <canvas id="resultCanvas" class="stage-canvas"></canvas>
+
+                <!-- Original image clipped on left side in compare mode -->
+                <div class="original-overlay" id="originalOverlay">
+                  <canvas id="originalCanvas" class="stage-canvas"></canvas>
+                </div>
+
+                <!-- Split divider handle -->
+                <div class="split-handle" id="splitHandle" role="slider" aria-label="前後對比滑桿" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" tabindex="0">
+                  <div class="split-line"></div>
+                  <div class="split-knob" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="15 18 9 12 15 6" />
+                    </svg>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="9 18 15 12 9 6" />
+                    </svg>
+                  </div>
+                </div>
+
+                <!-- Live circular brush cursor -->
+                <div class="brush-cursor" id="brushCursor" hidden></div>
+
+                <!-- Interactive Crop Overlay -->
+                <div class="crop-overlay" id="cropOverlay" hidden>
+                  <div class="crop-box" id="cropBox" data-crop-action="move">
+                    <div class="crop-grid" aria-hidden="true">
+                      <span class="grid-v grid-v1"></span>
+                      <span class="grid-v grid-v2"></span>
+                      <span class="grid-h grid-h1"></span>
+                      <span class="grid-h grid-h2"></span>
+                    </div>
+                    <span class="crop-dims-badge" id="cropDimsBadge">0 × 0</span>
+                    <span class="crop-handle handle-nw" data-crop-action="nw"></span>
+                    <span class="crop-handle handle-n" data-crop-action="n"></span>
+                    <span class="crop-handle handle-ne" data-crop-action="ne"></span>
+                    <span class="crop-handle handle-e" data-crop-action="e"></span>
+                    <span class="crop-handle handle-se" data-crop-action="se"></span>
+                    <span class="crop-handle handle-s" data-crop-action="s"></span>
+                    <span class="crop-handle handle-sw" data-crop-action="sw"></span>
+                    <span class="crop-handle handle-w" data-crop-action="w"></span>
+                  </div>
+                </div>
+
+                <span class="stage-tag tag-left" id="tagLeft">原圖</span>
+                <span class="stage-tag tag-right" id="tagRight">去背後</span>
+              </div>
+
+              <!-- Processing Overlay -->
+              <div class="processing-overlay" id="processingOverlay" hidden>
+                <div class="processing-card">
+                  <div class="spinner" aria-hidden="true"></div>
+                  <h3 id="processingTitle">準備中…</h3>
+                  <p id="processingDesc">正在初始化 AI 模型</p>
+                  <div class="progress-track" id="progressTrack" hidden>
+                    <div class="progress-bar" id="progressBar" style="width: 0%"></div>
+                  </div>
+                  <div class="progress-meta" id="progressMeta"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Batch / History Filmstrip -->
+            <div class="filmstrip-bar" id="filmstripBar">
+              <div class="filmstrip-list" id="filmstripList"></div>
+              <button type="button" class="filmstrip-add" id="filmstripAddBtn" title="加入更多圖片">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="12" y1="5" x2="12" y2="19" />
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Right: Controls Sidebar -->
+          <aside class="controls-panel" aria-label="AI 引擎、背景與匯出設定">
+            <!-- AI Engine Selection -->
+            <div class="control-card">
+              <div class="control-header">
+                <h3>AI 去背引擎</h3>
+                <span class="device-pill" id="devicePill">自動加速</span>
+              </div>
+
+              <div class="engine-list" role="radiogroup" aria-label="AI 去背引擎選擇">
+                <label class="engine-option">
+                  <input type="radio" name="aiEngine" value="rmbg-fp32" checked />
+                  <div class="engine-card">
+                    <div class="engine-top">
+                      <strong>RMBG-1.4 (FP32)</strong>
+                      <span class="engine-badge recommended">預設推薦</span>
+                    </div>
+                    <p>全精度無雜點・人像商品皆適用（約 176 MB）</p>
+                  </div>
+                </label>
+
+                <label class="engine-option">
+                  <input type="radio" name="aiEngine" value="modnet-fp32" />
+                  <div class="engine-card">
+                    <div class="engine-top">
+                      <strong>MODNet (FP32)</strong>
+                      <span class="engine-badge">極速人像</span>
+                    </div>
+                    <p>輕量秒載・專攻人像與髮絲（約 25 MB）</p>
+                  </div>
+                </label>
+
+                <label class="engine-option">
+                  <input type="radio" name="aiEngine" value="ben2-fp16" />
+                  <div class="engine-card">
+                    <div class="engine-top">
+                      <strong>BEN2 (FP16)</strong>
+                      <span class="engine-badge pro">複雜背景</span>
+                    </div>
+                    <p>高難度毛髮與雜亂背景專用（約 235 MB）</p>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <!-- Edge & Color Decontamination -->
+            <div class="control-card">
+              <div class="control-header">
+                <h3>邊緣淨化與微調</h3>
+                <button type="button" class="text-btn" id="resetEdgeBtn">重設</button>
+              </div>
+
+              <div class="slider-group">
+                <div class="slider-label">
+                  <label for="decontamSlider">邊緣去色邊（防白邊）</label>
+                  <span id="decontamVal">65%</span>
+                </div>
+                <input type="range" id="decontamSlider" min="0" max="100" value="65" step="5" />
+              </div>
+
+              <div class="slider-group">
+                <div class="slider-label">
+                  <label for="edgeStrengthSlider">去背緊密程度</label>
+                  <span id="edgeStrengthVal">0</span>
+                </div>
+                <input type="range" id="edgeStrengthSlider" min="-40" max="40" value="0" step="1" />
+                <div class="slider-scale">
+                  <span>保留更多邊緣</span>
+                  <span>更俐落收邊</span>
+                </div>
+              </div>
+
+              <div class="slider-group">
+                <div class="slider-label">
+                  <label for="edgeSmoothSlider">邊緣柔化</label>
+                  <span id="edgeSmoothVal">0 px</span>
+                </div>
+                <input type="range" id="edgeSmoothSlider" min="0" max="6" value="0" step="0.5" />
+              </div>
+            </div>
+
+            <!-- Style Conversion: B&W Line Art & Vector SVG -->
+            <div class="control-card" id="styleCard">
+              <div class="control-header">
+                <h3>風格轉換</h3>
+                <button type="button" class="text-btn" id="resetStyleBtn">還原彩色</button>
+              </div>
+
+              <div class="bg-tabs" role="tablist" aria-label="風格轉換模式">
+                <button type="button" class="bg-tab style-tab active" data-style="none" role="tab" aria-selected="true">原圖彩色</button>
+                <button type="button" class="bg-tab style-tab" data-style="lineart" role="tab" aria-selected="false">黑白線條圖</button>
+                <button type="button" class="bg-tab style-tab" data-style="vector" role="tab" aria-selected="false">向量圖 SVG</button>
+              </div>
+
+              <!-- B&W Line Art Controls -->
+              <div class="style-panel" id="panelLineart" hidden>
+                <div class="slider-group">
+                  <div class="slider-label">
+                    <label for="lineThicknessSlider">線條粗細</label>
+                    <span id="lineThicknessVal">3</span>
+                  </div>
+                  <input type="range" id="lineThicknessSlider" min="1" max="10" value="3" step="1" />
+                </div>
+
+                <div class="slider-group">
+                  <div class="slider-label">
+                    <label for="lineIntensitySlider">線條濃淡 / 對比</label>
+                    <span id="lineIntensityVal">62%</span>
+                  </div>
+                  <input type="range" id="lineIntensitySlider" min="10" max="100" value="62" step="2" />
+                </div>
+
+                <div class="toggle-list">
+                  <label class="toggle-row">
+                    <input type="checkbox" id="lineBinaryToggle" />
+                    <span>純黑白漫畫線稿（二值化）</span>
+                  </label>
+                  <label class="toggle-row">
+                    <input type="checkbox" id="lineTransparentToggle" />
+                    <span>白底透明化（僅留黑色線條）</span>
+                  </label>
+                </div>
+
+                <button type="button" class="btn btn-ghost btn-sm btn-full style-cta" id="lineartToVectorBtn">
+                  將此線條圖轉成 SVG 向量檔 →
+                </button>
+              </div>
+
+              <!-- Vector SVG Controls -->
+              <div class="style-panel" id="panelVector" hidden>
+                <div class="vector-mode-row" role="radiogroup" aria-label="向量風格">
+                  <label class="format-option">
+                    <input type="radio" name="vectorStyle" value="color" checked />
+                    <span>彩色向量</span>
+                  </label>
+                  <label class="format-option">
+                    <input type="radio" name="vectorStyle" value="lineart-svg" />
+                    <span>黑白線稿</span>
+                  </label>
+                  <label class="format-option">
+                    <input type="radio" name="vectorStyle" value="silhouette" />
+                    <span>極簡剪影</span>
+                  </label>
+                </div>
+
+                <div class="slider-group" id="vectorColorsGroup">
+                  <div class="slider-label">
+                    <label for="vectorColorsSlider">色彩層次</label>
+                    <span id="vectorColorsVal">12 色</span>
+                  </div>
+                  <input type="range" id="vectorColorsSlider" min="2" max="24" value="12" step="1" />
+                </div>
+
+                <div class="slider-group">
+                  <div class="slider-label">
+                    <label for="vectorSmoothSlider">曲線平滑度</label>
+                    <span id="vectorSmoothVal">標準</span>
+                  </div>
+                  <input type="range" id="vectorSmoothSlider" min="1" max="5" value="2" step="1" />
+                  <div class="slider-scale">
+                    <span>保留細節</span>
+                    <span>圓滑簡潔</span>
+                  </div>
+                </div>
+
+                <div class="vector-status-box" id="vectorStatusBox">
+                  <span id="vectorStatusText">請先上傳圖片以產生向量圖</span>
+                </div>
+
+                <div class="vector-actions">
+                  <button type="button" class="btn btn-primary btn-sm btn-full" id="downloadSvgBtn" disabled>
+                    下載 SVG 向量檔
+                  </button>
+                  <button type="button" class="btn btn-secondary btn-sm btn-full" id="copySvgBtn" disabled>
+                    複製 SVG 程式碼
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Background Settings -->
+            <div class="control-card">
+              <div class="control-header">
+                <h3>背景設定</h3>
+                <button type="button" class="text-btn" id="resetBgBtn">重設為透明</button>
+              </div>
+
+              <div class="bg-tabs">
+                <button type="button" class="bg-tab active" data-bgtab="solid">純色 / 透明</button>
+                <button type="button" class="bg-tab" data-bgtab="gradient">質感漸層</button>
+                <button type="button" class="bg-tab" data-bgtab="image">自訂圖片</button>
+              </div>
+
+              <!-- Solid Colors -->
+              <div class="bg-tab-content active" id="tabSolid">
+                <div class="swatch-grid" id="solidSwatches">
+                  <button type="button" class="swatch swatch-transparent active" data-bg-type="transparent" title="透明背景" aria-label="透明背景"></button>
+                  <button type="button" class="swatch" data-bg-type="color" data-bg-value="#ffffff" style="background:#ffffff" title="純白" aria-label="純白"></button>
+                  <button type="button" class="swatch" data-bg-type="color" data-bg-value="#111827" style="background:#111827" title="深黑" aria-label="深黑"></button>
+                  <button type="button" class="swatch" data-bg-type="color" data-bg-value="#f3f4f6" style="background:#f3f4f6" title="淺灰" aria-label="淺灰"></button>
+                  <button type="button" class="swatch" data-bg-type="color" data-bg-value="#dbeafe" style="background:#dbeafe" title="柔藍" aria-label="柔藍"></button>
+                  <button type="button" class="swatch" data-bg-type="color" data-bg-value="#fef3c7" style="background:#fef3c7" title="暖杏" aria-label="暖杏"></button>
+                  <button type="button" class="swatch" data-bg-type="color" data-bg-value="#fce7f3" style="background:#fce7f3" title="淡粉" aria-label="淡粉"></button>
+                  <button type="button" class="swatch" data-bg-type="color" data-bg-value="#dcfce7" style="background:#dcfce7" title="薄荷" aria-label="薄荷"></button>
+                  <button type="button" class="swatch" data-bg-type="color" data-bg-value="#4f46e5" style="background:#4f46e5" title="靛藍" aria-label="靛藍"></button>
+                  <label class="swatch swatch-picker" title="自訂顏色">
+                    <input type="color" id="customColorInput" value="#6366f1" aria-label="自訂背景顏色" />
+                    <span aria-hidden="true">+</span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Gradients -->
+              <div class="bg-tab-content" id="tabGradient">
+                <div class="swatch-grid" id="gradientSwatches">
+                  <button type="button" class="swatch swatch-wide" data-bg-type="gradient" data-bg-value="linear-gradient(135deg, #667eea 0%, #764ba2 100%)" style="background:linear-gradient(135deg, #667eea 0%, #764ba2 100%)" title="紫藍極光"></button>
+                  <button type="button" class="swatch swatch-wide" data-bg-type="gradient" data-bg-value="linear-gradient(135deg, #f6d365 0%, #fda085 100%)" style="background:linear-gradient(135deg, #f6d365 0%, #fda085 100%)" title="日落暖橘"></button>
+                  <button type="button" class="swatch swatch-wide" data-bg-type="gradient" data-bg-value="linear-gradient(135deg, #84fab0 0%, #8fd3f4 100%)" style="background:linear-gradient(135deg, #84fab0 0%, #8fd3f4 100%)" title="清爽海洋"></button>
+                  <button type="button" class="swatch swatch-wide" data-bg-type="gradient" data-bg-value="linear-gradient(135deg, #ffecd2 0%, #fcb69f 100%)" style="background:linear-gradient(135deg, #ffecd2 0%, #fcb69f 100%)" title="奶油蜜桃"></button>
+                  <button type="button" class="swatch swatch-wide" data-bg-type="gradient" data-bg-value="linear-gradient(135deg, #1f2937 0%, #4b5563 100%)" style="background:linear-gradient(135deg, #1f2937 0%, #4b5563 100%)" title="質感深灰"></button>
+                  <button type="button" class="swatch swatch-wide" data-bg-type="gradient" data-bg-value="linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%)" style="background:linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%)" title="攝影棚銀灰"></button>
+                </div>
+              </div>
+
+              <!-- Custom Image Background -->
+              <div class="bg-tab-content" id="tabImage">
+                <input type="file" id="bgImageInput" accept="image/*" hidden />
+                <button type="button" class="btn btn-secondary btn-full" id="uploadBgImageBtn">
+                  選擇背景圖片…
+                </button>
+                <p class="hint-text" id="bgImageHint">將自動裁切填滿畫面比例（Cover）</p>
+              </div>
+            </div>
+
+            <!-- Export -->
+            <div class="control-card export-card">
+              <div class="control-header">
+                <h3>匯出圖片</h3>
+              </div>
+
+              <div class="format-row format-row-4">
+                <label class="format-option">
+                  <input type="radio" name="exportFormat" value="image/png" checked />
+                  <span>PNG <small>透明</small></span>
+                </label>
+                <label class="format-option">
+                  <input type="radio" name="exportFormat" value="image/webp" />
+                  <span>WebP <small>輕量</small></span>
+                </label>
+                <label class="format-option">
+                  <input type="radio" name="exportFormat" value="image/jpeg" />
+                  <span>JPG <small>白底</small></span>
+                </label>
+                <label class="format-option">
+                  <input type="radio" name="exportFormat" value="image/svg+xml" />
+                  <span>SVG <small>向量</small></span>
+                </label>
+              </div>
+
+              <div class="export-actions">
+                <button type="button" class="btn btn-primary btn-full btn-lg" id="downloadBtn" disabled>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
+                  下載去背圖片
+                </button>
+                <button type="button" class="btn btn-secondary btn-full" id="copyBtn" disabled>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  </svg>
+                  複製到剪貼簿
+                </button>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </main>
+
+    <!-- Toast Notification -->
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
